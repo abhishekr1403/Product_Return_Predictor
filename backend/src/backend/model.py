@@ -3,15 +3,13 @@ model.py — ModelService
 
 Responsible for:
   1. Loading model_data.joblib exactly once at application startup.
-  2. Preprocessing raw PredictionRequest inputs into the 85-column feature
-     matrix the model expects.
+  2. Validating inputs against the fitted model's domain and preprocessing them.
   3. Running inference and returning a structured result.
 
-Preprocessing pipeline (mirrors the training notebook):
+Preprocessing pipeline (mirrors the model exporter):
   a. Impute missing numeric fields using per-feature raw medians stored in
      model_data.joblib['train_medians'].
-  b. Compute log_price = log1p(price), then scale the complete 14-column
-     numeric block with the saved StandardScaler.
+  b. Compute log_price = log1p(price) and scale with the saved StandardScaler.
   c. One-hot encode the 5 categorical columns and align the result to the
      saved model_columns list (unseen OHE columns are dropped; missing ones
      are filled with 0).
@@ -21,6 +19,7 @@ Preprocessing pipeline (mirrors the training notebook):
 from __future__ import annotations
 
 import logging
+import math
 from pathlib import Path
 from typing import Any
 
@@ -39,9 +38,15 @@ from .schemas import (
 logger = logging.getLogger(__name__)
 
 
-def _confidence_band(prob: float) -> str:
-    """Map a probability to a human-readable confidence label."""
-    distance = abs(prob - 0.5)
+class ModelInputError(ValueError):
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+
+
+def _confidence_band(prob: float, threshold: float) -> str:
+    """Describe how far the score is from the decision threshold."""
+    distance = abs(prob - threshold)
     if distance >= 0.30:
         return "High"
     if distance >= 0.10:
@@ -60,6 +65,8 @@ class ModelService:
         self._binary_flags: list[str] = []
         self._categorical_features: list[str] = []
         self._train_medians: dict[str, float] = {}
+        self._input_ranges: dict[str, tuple[float, float]] = {}
+        self._subcategories: dict[str, list[str]] = {}
         self._metrics: dict[str, float] = {}
         self._feature_importance: list[dict] = []
         self._threshold: float = 0.5
@@ -84,6 +91,8 @@ class ModelService:
         self._binary_flags = data["binary_flags"]
         self._categorical_features = data["categorical_features"]
         self._train_medians = data["train_medians"]
+        self._input_ranges = data.get("input_ranges", {})
+        self._subcategories = data.get("subcategories", {})
         self._metrics = data["metrics"]
         self._feature_importance = data["feature_importance"]
         self._threshold = data["threshold"]
@@ -107,19 +116,25 @@ class ModelService:
     # ------------------------------------------------------------------
 
     def _preprocess(self, request: PredictionRequest) -> pd.DataFrame:
-        """
-        Convert a PredictionRequest into an 85-column DataFrame ready for
-        the Logistic Regression model.
-        """
+        """Transform inputs into the saved model's feature columns."""
         raw = request.model_dump(mode="json")
+
+        for field, (minimum, maximum) in self._input_ranges.items():
+            value = raw.get(field)
+            if value is not None and not minimum <= value <= maximum:
+                raise ModelInputError(
+                    field, f"The model supports values from {minimum:g} to {maximum:g}."
+                )
+        subcategories = self._subcategories.get(raw["product_category"])
+        if subcategories is not None and raw["sub_category"] not in subcategories:
+            raise ModelInputError("sub_category", "Choose a sub-category for the selected category.")
 
         # ---- 1. Numeric block -----------------------------------------
         # log_price replaces price in the feature space.
-        import math
         log_price = math.log1p(raw["price"])
 
         # Omitted numeric fields are imputed with their raw training median,
-        # then the complete 14-feature row is transformed with StandardScaler.
+        # then the numeric row is transformed with the fitted scaler.
         full_numeric_raw: dict[str, float] = {}
         for feat in self._numeric_features:
             if feat == "log_price":
@@ -132,7 +147,7 @@ class ModelService:
                     else float(self._train_medians.get(feat, 0.0))
                 )
 
-        # Scale the full 14-column row in one call (matches scaler's fit signature).
+        # Use the exact feature order the scaler was fitted on.
         scale_df = pd.DataFrame([full_numeric_raw], columns=self._scaler.feature_names_in_)
         scaled_vals = self._scaler.transform(scale_df)[0]
         numeric_row: dict[str, float] = {
@@ -187,8 +202,8 @@ class ModelService:
 
         return PredictionResponse(
             will_return=will_return,
-            return_probability=round(return_prob, 4),
-            confidence=_confidence_band(return_prob),
+            return_probability=return_prob,
+            confidence=_confidence_band(return_prob, self._threshold),
             threshold_used=self._threshold,
             model_name=self._model_name,
         )
@@ -209,6 +224,8 @@ class ModelService:
             recall=round(self._metrics.get("Recall", 0.0), 4),
             f1=round(self._metrics.get("F1", 0.0), 4),
             threshold=self._threshold,
+            input_ranges=self._input_ranges,
+            subcategories=self._subcategories,
             top_features=[
                 FeatureImportanceItem(**item) for item in self._feature_importance
             ],

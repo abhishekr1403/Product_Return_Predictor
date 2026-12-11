@@ -2,6 +2,8 @@
 
 Product Return Predictor estimates the likelihood that an e-commerce order will be returned. A React and Vite interface sends order details to a FastAPI backend, which serves a trained scikit-learn logistic regression model.
 
+The prediction is made at order time. Delivery delays and support contacts are excluded from model training. Use historical rates as they were known when the order was placed. Rates are entered as fractions, for example `0.12` for 12%.
+
 ## Repository layout
 
 | Path | Contents |
@@ -47,6 +49,10 @@ The backend loads `models/model_data.joblib` by default. If your existing `backe
 | `POST /predict` | Submit order details and get a return probability and predicted class |
 | `GET /docs` | Try the API from the interactive documentation |
 
+The form shows the numeric ranges observed in training. The API returns a field-specific validation error for values outside those ranges or for mismatched categories and sub-categories. Blank optional numeric fields use training medians. The returned verdict uses the model's decision threshold, and the Low, Medium, and High risk bands describe the probability.
+
+On the 2,400-order holdout, the order-time model achieved 83.75% accuracy, 76.12% return precision, and 67.76% return recall. The mean predicted probability was 30.68%, and the observed return rate was 30.38%. These results measure performance on this dataset.
+
 ## Train the app model
 
 From the repository root, run the command below. It reads `data/processed/cleaned_returns.csv` and replaces `models/model_data.joblib` with the newly trained model. Restart the API afterward so it loads the new artifact.
@@ -63,7 +69,7 @@ To launch the notebook with its additional dependencies, run this from the repos
 uv run --project backend --locked --with notebook --with matplotlib --with seaborn --with xgboost --with mlflow jupyter notebook
 ```
 
-Open `notebooks/Return_prediction_modeling.ipynb`. It reads the raw dataset, writes the processed CSV, and saves its experimental model to `models/notebook_model_data.joblib`. The app uses the model exported by the training script.
+Open `notebooks/Return_prediction_modeling.ipynb`. It reads the raw dataset, writes the processed CSV, and saves its experimental model to `models/notebook_model_data.joblib`. The final order-time evaluation runs the same fitting code as the app's model exporter.
 
 To execute the notebook's MLflow tracking cells, start a local tracking server first. From the repository root, run the following in a separate terminal.
 

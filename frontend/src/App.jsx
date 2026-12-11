@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import './index.css';
-import { predictReturn } from './api';
+import { fetchModelInfo, predictReturn } from './api';
 import PredictionForm from './components/PredictionForm';
 import ResultPanel from './components/ResultPanel';
 import ModelInfoBanner from './components/ModelInfoBanner';
@@ -9,6 +9,13 @@ export default function App() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [modelInfo, setModelInfo] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchModelInfo(controller.signal).then(setModelInfo).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   const handleSubmit = async (payload) => {
     setIsLoading(true);
@@ -63,7 +70,7 @@ export default function App() {
 
 
         {/* Form */}
-        <PredictionForm onSubmit={handleSubmit} isLoading={isLoading} />
+        <PredictionForm onSubmit={handleSubmit} isLoading={isLoading} modelInfo={modelInfo} />
 
         {/* Error */}
         {error && (
@@ -84,7 +91,7 @@ export default function App() {
         )}
 
         {/* Model info banner */}
-        <ModelInfoBanner />
+        <ModelInfoBanner info={modelInfo} />
 
         {/* Footer */}
         <footer className="footer">

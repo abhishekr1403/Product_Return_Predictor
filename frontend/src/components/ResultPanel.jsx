@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
 import { RISK_CONFIG } from '../constants';
 
-/**
- * Derive risk level from probability using the spec thresholds:
- *   proba < 0.3  → Low
- *   proba < 0.6  → Medium
- *   proba >= 0.6 → High
- */
 function getRiskLevel(proba) {
   if (proba < 0.3) return 'Low';
   if (proba < 0.6) return 'Medium';
   return 'High';
 }
 
-function ProbabilityMeter({ probability }) {
-  const pct = Math.round(probability * 100);
+function formatProbability(probability) {
+  if (probability < 0.0001) return '<0.01%';
+  if (probability > 0.9999) return '>99.99%';
+  const percent = Math.floor(probability * 10_000) / 100;
+  return `${percent.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+}
+
+function ProbabilityMeter({ probability, riskLevel }) {
+  const pct = probability * 100;
   const [displayed, setDisplayed] = useState(0);
 
   useEffect(() => {
@@ -22,13 +23,13 @@ function ProbabilityMeter({ probability }) {
     return () => clearTimeout(t);
   }, [pct]);
 
-  const zone = pct < 30 ? 'low' : pct < 60 ? 'medium' : 'high';
+  const zone = riskLevel.toLowerCase();
 
   return (
     <div className="prob-meter">
       <div className="prob-meter-header">
         <span className="prob-meter-label">Return Probability</span>
-        <span className="prob-meter-value">{pct}%</span>
+        <span className="prob-meter-value">{formatProbability(probability)}</span>
       </div>
       <div className="prob-track">
         <div
@@ -54,17 +55,15 @@ function ProbabilityMeter({ probability }) {
 export default function ResultPanel({ result, onReset }) {
   const {
     return_probability,
+    will_return,
     confidence,
     threshold_used,
     model_name,
   } = result;
 
-  // ── Derive everything from return_probability using YOUR thresholds ──
   const riskLevel = getRiskLevel(return_probability);
   const cfg = RISK_CONFIG[riskLevel];
-  const pct = Math.round(return_probability * 100);
-  // "will return" by your spec: High risk = return predicted
-  const willReturn = riskLevel === 'High';
+  const probabilityLabel = formatProbability(return_probability);
 
   return (
     <div className="result-panel">
@@ -104,23 +103,17 @@ export default function ResultPanel({ result, onReset }) {
         <div className="risk-heading">{cfg.headline}</div>
         <div className="risk-subtext">{cfg.description}</div>
 
-        <ProbabilityMeter probability={return_probability} />
+        <ProbabilityMeter probability={return_probability} riskLevel={riskLevel} />
       </div>
 
-      {/* ── Verdict banner — derived from YOUR risk thresholds ── */}
-      <div className={`verdict-banner ${willReturn ? 'returned' : 'not-returned'}`}>
-        <span style={{ fontSize: 18 }}>{willReturn ? '📦' : '✅'}</span>
-        <span>
-          {willReturn
-            ? `High return risk (${pct}%) — this order is likely to be returned`
-            : `Return risk is ${riskLevel.toLowerCase()} (${pct}%) — this order is unlikely to be returned`}
-        </span>
+      <div className={`verdict-banner ${will_return ? 'returned' : 'not-returned'}`}>
+        {will_return ? 'Model verdict: Return predicted' : 'Model verdict: No return predicted'}
       </div>
 
       {/* ── Metric chips ── */}
       <div className="metrics-row">
         <div className="metric-chip">
-          <div className="metric-chip-value">{pct}%</div>
+          <div className="metric-chip-value">{probabilityLabel}</div>
           <div className="metric-chip-label">Return Prob.</div>
         </div>
         <div className="metric-chip">
@@ -129,15 +122,10 @@ export default function ResultPanel({ result, onReset }) {
           }}>{riskLevel}</div>
           <div className="metric-chip-label">Risk Level</div>
         </div>
-        {/* <div className="metric-chip">
+        <div className="metric-chip" title="Distance from the model’s decision threshold">
           <div className="metric-chip-value">{confidence}</div>
-          <div className="metric-chip-label">Model Confidence</div>
-        </div> */}
-        {/* <div className="metric-chip">
-          <div className="metric-chip-value">{(threshold_used * 100).toFixed(0)}%</div>
-          <div className="metric-chip-label">Model Threshold</div>
-        </div> */}
-
+          <div className="metric-chip-label">Decision Strength</div>
+        </div>
       </div>
 
       {/* ── Risk scale reference ── */}
@@ -145,9 +133,9 @@ export default function ResultPanel({ result, onReset }) {
         <div className="section-title" style={{ marginBottom: 14, fontSize: 11 }}>Risk Scale Reference</div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {[
-            { level: 'Low', range: '0 – 29%', color: 'var(--risk-low)', bg: 'var(--risk-low-bg)', border: 'var(--risk-low-border)' },
-            { level: 'Medium', range: '30 – 59%', color: 'var(--risk-medium)', bg: 'var(--risk-medium-bg)', border: 'var(--risk-medium-border)' },
-            { level: 'High', range: '60 – 100%', color: 'var(--risk-high)', bg: 'var(--risk-high-bg)', border: 'var(--risk-high-border)' },
+            { level: 'Low', range: 'Below 30%', color: 'var(--risk-low)', bg: 'var(--risk-low-bg)', border: 'var(--risk-low-border)' },
+            { level: 'Medium', range: '30% to below 60%', color: 'var(--risk-medium)', bg: 'var(--risk-medium-bg)', border: 'var(--risk-medium-border)' },
+            { level: 'High', range: '60% and above', color: 'var(--risk-high)', bg: 'var(--risk-high-bg)', border: 'var(--risk-high-border)' },
           ].map(({ level, range, color, bg, border }) => {
             const isActive = riskLevel === level;
             return (
@@ -174,29 +162,12 @@ export default function ResultPanel({ result, onReset }) {
         </div>
       </div>
 
-      {/* ── Tip ── */}
-      <div style={{
-        background: 'rgba(99,102,241,0.06)',
-        border: '1px solid rgba(99,102,241,0.15)',
-        borderRadius: 'var(--radius-md)',
-        padding: '14px 18px',
-        marginTop: 14,
-        display: 'flex',
-        gap: 10,
-        alignItems: 'flex-start',
-      }}>
-        <span style={{ fontSize: 16, flexShrink: 0 }}>💡</span>
-        <span style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>{cfg.tip}</span>
-      </div>
-
       {/* ── Model strip ── */}
       <div className="model-strip" style={{ marginBottom: "10px" }}>
         <span>Powered by</span>
         <strong>{model_name}</strong>
         <span>·</span>
         <span>Model threshold {(threshold_used * 100).toFixed(0)}%</span>
-        <span>·</span>
-        <span>Risk thresholds: &lt;30% Low · 30–59% Medium · ≥60% High</span>
       </div>
     </div>
   );

@@ -7,13 +7,11 @@ import {
   PAYMENT_METHODS,
 } from '../constants';
 
-const REQUIRED_FIELDS = ['price', 'product_category', 'sub_category', 'brand', 'fulfillment_type', 'payment_method'];
 
 const BOOLEAN_FIELDS = [
   { key: 'fragile_item',             label: '🧊 Fragile Item' },
   { key: 'warranty_available',       label: '✅ Warranty Available' },
   { key: 'wishlist_before_purchase', label: '❤️ Was on Wishlist' },
-  { key: 'delayed_delivery',         label: '🚚 Delivery Delayed' },
 ];
 
 const INITIAL_STATE = {
@@ -37,12 +35,10 @@ const INITIAL_STATE = {
   quantity: '',
   shipping_distance_km: '',
   product_page_views: '',
-  total_support_contacts: '',
   // Boolean flags
   fragile_item: false,
   warranty_available: false,
   wishlist_before_purchase: false,
-  delayed_delivery: false,
 };
 
 function SelectField({ id, label, required, hint, value, onChange, options, placeholder, error }) {
@@ -68,7 +64,7 @@ function SelectField({ id, label, required, hint, value, onChange, options, plac
   );
 }
 
-function NumberField({ id, label, required, hint, value, onChange, min, max, step, placeholder, error }) {
+function NumberField({ id, label, required, hint, value, onChange, min, max, range, step, placeholder, error }) {
   return (
     <div className="field">
       <label className="field-label" htmlFor={id}>
@@ -79,24 +75,29 @@ function NumberField({ id, label, required, hint, value, onChange, min, max, ste
         type="number"
         value={value}
         onChange={e => onChange(e.target.value)}
-        min={min}
-        max={max}
+        min={range?.[0] ?? min}
+        max={range?.[1] ?? max}
         step={step || 'any'}
         placeholder={placeholder || 'Leave blank for auto-fill'}
         style={error ? { borderColor: 'rgba(239,68,68,0.6)', boxShadow: '0 0 0 3px rgba(239,68,68,0.12)' } : {}}
       />
       {error && <span style={{ fontSize: 11, color: '#f87171', marginTop: 3 }}>⚠ {error}</span>}
       {!error && hint && <span className="field-hint">{hint}</span>}
+      {!error && range && (
+        <span className="field-hint">Supported range {range[0]} to {range[1]}</span>
+      )}
     </div>
   );
 }
 
-export default function PredictionForm({ onSubmit, isLoading }) {
+export default function PredictionForm({ onSubmit, isLoading, modelInfo }) {
   const [form, setForm] = useState(INITIAL_STATE);
   const [fieldErrors, setFieldErrors] = useState({});
 
   const set = (key) => (val) => {
-    setForm(prev => ({ ...prev, [key]: val }));
+    setForm(prev => key === 'product_category'
+      ? { ...prev, product_category: val, sub_category: '' }
+      : { ...prev, [key]: val });
     // Clear error on change
     if (fieldErrors[key]) setFieldErrors(prev => ({ ...prev, [key]: null }));
   };
@@ -107,7 +108,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
 
     // --- Validate required fields ---
     const errors = {};
-    if (!form.price || isNaN(parseFloat(form.price)) || parseFloat(form.price) <= 0) {
+    if (!form.price || !Number.isFinite(Number(form.price)) || Number(form.price) <= 0) {
       errors.price = 'Required — enter a price greater than 0';
     }
     if (!form.product_category) errors.product_category = 'Required';
@@ -128,7 +129,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
 
     // Build payload — omit empty optional numbers
     const payload = {
-      price: parseFloat(form.price),
+      price: Number(form.price),
       product_category: form.product_category,
       sub_category: form.sub_category,
       brand: form.brand,
@@ -137,32 +138,17 @@ export default function PredictionForm({ onSubmit, isLoading }) {
       fragile_item: form.fragile_item,
       warranty_available: form.warranty_available,
       wishlist_before_purchase: form.wishlist_before_purchase,
-      delayed_delivery: form.delayed_delivery,
     };
 
-    const optionalNumbers = {
-      discount_percent: parseFloat,
-      product_rating: parseFloat,
-      review_count: parseInt,
-      product_return_rate: parseFloat,
-      category_return_rate: parseFloat,
-      brand_return_rate: parseFloat,
-      defect_rate: parseFloat,
-      seller_rating: parseFloat,
-      seller_return_rate: parseFloat,
-      quantity: parseInt,
-      shipping_distance_km: parseFloat,
-      product_page_views: parseInt,
-      total_support_contacts: parseInt,
-    };
+    const optionalNumbers = [
+      'discount_percent', 'product_rating', 'review_count', 'product_return_rate',
+      'category_return_rate', 'brand_return_rate', 'defect_rate', 'seller_rating',
+      'seller_return_rate', 'quantity', 'shipping_distance_km', 'product_page_views',
+    ];
 
-    Object.entries(optionalNumbers).forEach(([key, parser]) => {
-      const val = form[key];
-      if (val !== '' && val !== null && val !== undefined) {
-        const parsed = parser(val);
-        if (!isNaN(parsed)) payload[key] = parsed;
-      }
-    });
+    for (const key of optionalNumbers) {
+      if (form[key] !== '') payload[key] = Number(form[key]);
+    }
 
     onSubmit(payload);
   };
@@ -188,7 +174,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
             required
             value={form.sub_category}
             onChange={set('sub_category')}
-            options={SUB_CATEGORIES}
+            options={modelInfo?.subcategories?.[form.product_category] ?? SUB_CATEGORIES}
             error={fieldErrors.sub_category}
           />
           <SelectField
@@ -202,6 +188,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="price"
+            range={modelInfo?.input_ranges?.price}
             label="Price (INR)"
             required
             value={form.price}
@@ -213,6 +200,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="discount_percent"
+            range={modelInfo?.input_ranges?.discount_percent}
             label="Discount %"
             value={form.discount_percent}
             onChange={set('discount_percent')}
@@ -221,6 +209,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="quantity"
+            range={modelInfo?.input_ranges?.quantity}
             label="Quantity Ordered"
             value={form.quantity}
             onChange={set('quantity')}
@@ -237,6 +226,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
         <div className="form-grid-2">
           <NumberField
             id="product_rating"
+            range={modelInfo?.input_ranges?.product_rating}
             label="Product Rating"
             value={form.product_rating}
             onChange={set('product_rating')}
@@ -245,6 +235,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="review_count"
+            range={modelInfo?.input_ranges?.review_count}
             label="Review Count"
             value={form.review_count}
             onChange={set('review_count')}
@@ -253,6 +244,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="defect_rate"
+            range={modelInfo?.input_ranges?.defect_rate}
             label="Defect Rate"
             value={form.defect_rate}
             onChange={set('defect_rate')}
@@ -262,6 +254,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="product_return_rate"
+            range={modelInfo?.input_ranges?.product_return_rate}
             label="Historical Return Rate"
             value={form.product_return_rate}
             onChange={set('product_return_rate')}
@@ -271,6 +264,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="category_return_rate"
+            range={modelInfo?.input_ranges?.category_return_rate}
             label="Category Return Rate"
             value={form.category_return_rate}
             onChange={set('category_return_rate')}
@@ -279,11 +273,12 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="product_page_views"
+            range={modelInfo?.input_ranges?.product_page_views}
             label="Page Views"
             value={form.product_page_views}
             onChange={set('product_page_views')}
             min={0} step={1}
-            placeholder="e.g. 1200"
+            placeholder="e.g. 12"
           />
         </div>
       </div>
@@ -312,6 +307,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="seller_rating"
+            range={modelInfo?.input_ranges?.seller_rating}
             label="Seller Rating"
             value={form.seller_rating}
             onChange={set('seller_rating')}
@@ -320,6 +316,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="seller_return_rate"
+            range={modelInfo?.input_ranges?.seller_return_rate}
             label="Seller Return Rate"
             value={form.seller_return_rate}
             onChange={set('seller_return_rate')}
@@ -328,6 +325,7 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="brand_return_rate"
+            range={modelInfo?.input_ranges?.brand_return_rate}
             label="Brand Return Rate"
             value={form.brand_return_rate}
             onChange={set('brand_return_rate')}
@@ -336,20 +334,12 @@ export default function PredictionForm({ onSubmit, isLoading }) {
           />
           <NumberField
             id="shipping_distance_km"
+            range={modelInfo?.input_ranges?.shipping_distance_km}
             label="Shipping Distance (km)"
             value={form.shipping_distance_km}
             onChange={set('shipping_distance_km')}
             min={0}
             placeholder="e.g. 350"
-          />
-          <NumberField
-            id="total_support_contacts"
-            label="Support Contacts"
-            value={form.total_support_contacts}
-            onChange={set('total_support_contacts')}
-            min={0} step={1}
-            placeholder="e.g. 2"
-            hint="Number of CS contacts for this order"
           />
         </div>
       </div>

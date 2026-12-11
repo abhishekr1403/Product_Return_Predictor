@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { fetchModelInfo } from '../api';
+import { useState } from 'react';
 
 function StatPill({ label, value, color }) {
   return (
@@ -24,19 +23,10 @@ function StatPill({ label, value, color }) {
   );
 }
 
-export default function ModelInfoBanner() {
-  const [info, setInfo] = useState(null);
+export default function ModelInfoBanner({ info }) {
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchModelInfo()
-      .then(setInfo)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  if (loading || !info) return null;
+  if (!info) return null;
 
   const fmt = (n) => `${(n * 100).toFixed(1)}%`;
 

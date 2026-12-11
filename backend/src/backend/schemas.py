@@ -10,7 +10,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 # ---------------------------------------------------------------------------
@@ -109,11 +109,12 @@ class PredictionRequest(BaseModel):
     """
     Input schema for the /predict endpoint.
 
-    Numeric fields are optional — missing values are filled with per-feature
-    scaled medians stored inside model_data.joblib.
+    Missing optional numeric inputs use the raw training medians.
 
     The user submits `price` (raw); the backend computes log1p(price).
     """
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     # --- Numeric features (all optional; defaults filled from train_medians) ---
     discount_percent: Optional[float] = Field(
@@ -153,7 +154,7 @@ class PredictionRequest(BaseModel):
         default=None, ge=0, description="Number of page views before purchase"
     )
     total_support_contacts: Optional[int] = Field(
-        default=None, ge=0, description="Number of support contacts related to this order"
+        default=None, ge=0, description="Legacy input. The order-time model does not use it."
     )
     price: float = Field(
         ..., gt=0, description="Product price in INR (raw value; log-transformed internally)"
@@ -165,7 +166,9 @@ class PredictionRequest(BaseModel):
     wishlist_before_purchase: bool = Field(
         default=False, description="Was the product on the customer's wishlist before purchase?"
     )
-    delayed_delivery: bool = Field(default=False, description="Was the delivery delayed?")
+    delayed_delivery: bool = Field(
+        default=False, description="Legacy input. The order-time model does not use it."
+    )
 
     # --- Categorical features ---
     product_category: ProductCategory = Field(..., description="Top-level product category")
@@ -195,7 +198,7 @@ class PredictionResponse(BaseModel):
         description="Model's probability (0–1) that the item will be returned"
     )
     confidence: str = Field(
-        description="Confidence band: 'High' (>0.80 or <0.20), 'Medium' (0.60–0.80 or 0.20–0.40), 'Low' (0.40–0.60)"
+        description="Decision strength based on distance from the model threshold"
     )
     threshold_used: float = Field(description="Decision threshold applied to the probability")
     model_name: str = Field(description="Name of the underlying ML model")
@@ -216,6 +219,8 @@ class ModelInfoResponse(BaseModel):
     f1: float
     threshold: float
     top_features: list[FeatureImportanceItem]
+    input_ranges: dict[str, tuple[float, float]] = Field(default_factory=dict)
+    subcategories: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class HealthResponse(BaseModel):

@@ -12,7 +12,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException, status
 
-from ..model import model_service
+from ..model import ModelInputError, model_service
 from ..schemas import PredictionRequest, PredictionResponse
 
 logger = logging.getLogger(__name__)
@@ -46,6 +46,11 @@ async def predict(request: PredictionRequest) -> PredictionResponse:
             result.confidence,
         )
         return result
+    except ModelInputError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=[{"loc": ["body", exc.field], "msg": str(exc)}],
+        ) from exc
     except RuntimeError as exc:
         logger.error("Model runtime error: %s", exc)
         raise HTTPException(

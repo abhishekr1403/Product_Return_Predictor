@@ -13,16 +13,23 @@ export async function predictReturn(payload) {
     let msg = `HTTP ${res.status}`;
     try {
       const err = await res.json();
-      msg = err.detail || JSON.stringify(err);
-    } catch (_) { /* ignore */ }
+      if (Array.isArray(err.detail)) {
+        msg = err.detail.map(({ loc, msg: detail }) => {
+          const field = loc?.slice(1).join(' ').replaceAll('_', ' ');
+          return field ? `${field}: ${detail}` : detail;
+        }).join(' ');
+      } else {
+        msg = err.detail || msg;
+      }
+    } catch { /* Keep the HTTP status when the response has no JSON body. */ }
     throw new Error(msg);
   }
 
   return res.json();
 }
 
-export async function fetchModelInfo() {
-  const res = await fetch(`${API_BASE}/model/info`);
+export async function fetchModelInfo(signal) {
+  const res = await fetch(`${API_BASE}/model/info`, { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
