@@ -1,0 +1,9 @@
+# Package build output
+/build/
+/dist/
+*.egg-info/
+*.egg
+
+# Local server output
+/logs/
+*.log

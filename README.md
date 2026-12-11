@@ -38,7 +38,13 @@ npm run dev
 
 Open the Vite URL printed in the terminal. The frontend uses `http://localhost:8000` by default. To use a different API address, set `VITE_API_BASE_URL` in `frontend/.env` and restart Vite.
 
-The backend loads `models/model_data.joblib` by default. If your existing `backend/.env` sets `MODEL_PATH` to `../artifacts/model_data.joblib`, remove that setting to use the default or update it to `../models/model_data.joblib`.
+The backend loads `models/model_data.joblib` by default.
+
+## Deploy from the repository
+
+- For the backend, deploy the full checkout so `backend/` and `models/` remain siblings. Run `uv sync --locked` from `backend/` and start `uv run --locked uvicorn backend.main:app --host 0.0.0.0 --port 8000`, using the port assigned by your host. Set `ALLOWED_ORIGINS` to a JSON array containing the deployed frontend origin.
+- For the frontend, run `npm ci` and `npm run build` from `frontend/`. Set `VITE_API_BASE_URL` to the deployed API URL before the build and publish `frontend/dist/`.
+- Keep the lockfiles, environment examples, and saved app model in Git. The datasets and notebooks are included so you can reproduce the training and evaluation from a checkout.
 
 ## Check the API
 
