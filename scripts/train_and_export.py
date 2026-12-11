@@ -20,9 +20,16 @@ from sklearn.preprocessing import StandardScaler
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "processed" / "cleaned_returns.csv"
 OUTPUT_PATH = BASE_DIR / "models" / "model_data.joblib"
+SELECTED_C = 2.0
+SELECTED_THRESHOLD = 0.44
 
 
-def fit_order_model(df: pd.DataFrame) -> dict:
+def fit_order_model(
+    df: pd.DataFrame,
+    *,
+    regularization_c: float = SELECTED_C,
+    threshold: float = SELECTED_THRESHOLD,
+) -> dict:
     # These events can occur after the order, when the prediction is already needed.
     X = df.drop(columns=["returned", "delayed_delivery", "total_support_contacts"])
     y = df["returned"].astype(int)
@@ -71,10 +78,9 @@ def fit_order_model(df: pd.DataFrame) -> dict:
     model_columns = X_train.columns.tolist()
 
     # Fit on the observed class proportions because the app reports probabilities.
-    model = LogisticRegression(max_iter=1000, random_state=42)
+    model = LogisticRegression(C=regularization_c, max_iter=1000, random_state=42)
     model.fit(X_train, y_train)
     probabilities = model.predict_proba(X_test)[:, 1]
-    threshold = 0.5
     predictions = probabilities >= threshold
     metrics = {
         "Accuracy": float(accuracy_score(y_test, predictions)),

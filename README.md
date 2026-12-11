@@ -51,7 +51,7 @@ The backend loads `models/model_data.joblib` by default. If your existing `backe
 
 The form shows the numeric ranges observed in training. The API returns a field-specific validation error for values outside those ranges or for mismatched categories and sub-categories. Blank optional numeric fields use training medians. The returned verdict uses the model's decision threshold, and the Low, Medium, and High risk bands describe the probability.
 
-On the 2,400-order holdout, the order-time model achieved 83.75% accuracy, 76.12% return precision, and 67.76% return recall. The mean predicted probability was 30.68%, and the observed return rate was 30.38%. These results measure performance on this dataset.
+On the 2,400-order holdout, the tuned model achieved 83.54% accuracy, 72.88% return precision, 72.98% return recall, and 72.93% F1 for the return class. The previous model scored 83.75% accuracy, 76.12% precision, 67.76% recall, and 71.70% F1 on the same orders. The 44% decision threshold caught 38 additional returns and flagged 43 additional non-returns.
 
 ## Train the app model
 
@@ -70,6 +70,8 @@ uv run --project backend --locked --with notebook --with matplotlib --with seabo
 ```
 
 Open `notebooks/Return_prediction_modeling.ipynb`. It reads the raw dataset, writes the processed CSV, and saves its experimental model to `models/notebook_model_data.joblib`. The final order-time evaluation runs the same fitting code as the app's model exporter.
+
+Open [the order-time tuning notebook](notebooks/02_order_time_model_tuning.ipynb) for the model comparison, regularization search, threshold trade-off, and final holdout results. The exporter uses the selected logistic regression settings of `C=2` and a 44% threshold.
 
 To execute the notebook's MLflow tracking cells, start a local tracking server first. From the repository root, run the following in a separate terminal.
 
