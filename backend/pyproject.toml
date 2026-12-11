@@ -25,3 +25,9 @@ backend = "backend:main"
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.vercel]
+entrypoint = "src.backend.main:app"
+
+[tool.vercel.scripts]
+build = "mkdir -p models && cp ../models/model_data.joblib models/model_data.joblib"
