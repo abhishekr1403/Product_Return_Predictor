@@ -1,41 +1,28 @@
-// API constants and call helpers
-
 export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 export async function predictReturn(payload) {
-  const res = await fetch(`${API_BASE}/predict`, {
+  const response = await fetch(`${API_BASE}/predict`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
 
-  if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const err = await res.json();
-      if (Array.isArray(err.detail)) {
-        msg = err.detail.map(({ loc, msg: detail }) => {
-          const field = loc?.slice(1).join(' ').replaceAll('_', ' ');
-          return field ? `${field}: ${detail}` : detail;
-        }).join(' ');
-      } else {
-        msg = err.detail || msg;
-      }
-    } catch { /* Keep the HTTP status when the response has no JSON body. */ }
-    throw new Error(msg);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const detail = body?.detail;
+    const error = new Error(typeof detail === 'string' ? detail : `Prediction request failed (HTTP ${response.status}).`);
+    if (Array.isArray(detail)) {
+      error.fieldErrors = Object.fromEntries(detail
+        .filter(item => item.loc?.[0] === 'body' && item.loc.length === 2 && typeof item.msg === 'string')
+        .map(item => [item.loc[1], item.msg]));
+    }
+    throw error;
   }
-
-  return res.json();
+  return response.json();
 }
 
 export async function fetchModelInfo(signal) {
-  const res = await fetch(`${API_BASE}/model/info`, { signal });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-export async function fetchHealth() {
-  const res = await fetch(`${API_BASE}/health`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  const response = await fetch(`${API_BASE}/model/info`, { signal });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
 }
