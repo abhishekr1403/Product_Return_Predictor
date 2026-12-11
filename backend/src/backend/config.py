@@ -21,9 +21,9 @@ class Settings(BaseSettings):
     )
 
     # Path to the saved model joblib file.
-    # Defaults to ../../artifacts/model_data.joblib relative to this file.
+    # The default points to the deployed artifact in the repository's models directory.
     MODEL_PATH: Path = (
-        Path(__file__).parent.parent.parent.parent / "artifacts" / "model_data.joblib"
+        Path(__file__).resolve().parents[3] / "models" / "model_data.joblib"
     )
 
     APP_ENV: str = "development"

@@ -1,16 +1,74 @@
-Product\_Return\_Predictor
+# Product Return Predictor
 
-Product Return Predictor is web application which is made by integrating machine learning model to predict the possibility a product of being returned or not at the time of ordering by using the past order - returned details.
+Product Return Predictor estimates the likelihood that an e-commerce order will be returned. A React and Vite interface sends order details to a FastAPI backend, which serves a trained scikit-learn logistic regression model.
 
-It is real - world suitable project which shows the proficiency in data explration and modeling :
+## Repository layout
 
-* Python
-* Numpy
-* Pandas
-* scikit-learn
-* matplotlib
+| Path | Contents |
+| --- | --- |
+| `backend/` | FastAPI routes, request schemas, inference code, and locked Python dependencies |
+| `frontend/` | React application and locked Node dependencies |
+| `data/raw/` | Input CSV for the modeling notebook |
+| `data/processed/` | Cleaned and engineered dataset used by the training script |
+| `notebooks/` | Exploration, feature engineering, model comparison, and evaluation |
+| `scripts/train_and_export.py` | Trains the app model from the processed dataset and exports it |
+| `models/model_data.joblib` | Saved model and preprocessing metadata used by FastAPI |
 
+## Run locally
 
+Use Python 3.12 with uv, and Node.js 22.12 or newer on a supported release line. Open two terminals at the repository root.
 
-Implenmented FastAPI backend and Vite react frontend app
+Start the backend in the first terminal.
 
+```bat
+cd backend
+uv sync --locked
+uv run --locked uvicorn backend.main:app --reload
+```
+
+Start the frontend in the second terminal.
+
+```bat
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the Vite URL printed in the terminal. The frontend uses `http://localhost:8000` by default. To use a different API address, set `VITE_API_BASE_URL` in `frontend/.env` and restart Vite.
+
+The backend loads `models/model_data.joblib` by default. If your existing `backend/.env` sets `MODEL_PATH` to `../artifacts/model_data.joblib`, remove that setting to use the default or update it to `../models/model_data.joblib`.
+
+## Check the API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /health` | Verify the API started and loaded its model |
+| `GET /model/info` | View model metadata and evaluation metrics |
+| `POST /predict` | Submit order details and get a return probability and predicted class |
+| `GET /docs` | Try the API from the interactive documentation |
+
+## Train the app model
+
+From the repository root, run the command below. It reads `data/processed/cleaned_returns.csv` and replaces `models/model_data.joblib` with the newly trained model. Restart the API afterward so it loads the new artifact.
+
+```bat
+uv run --project backend --locked python scripts/train_and_export.py
+```
+
+## Explore and compare models
+
+To launch the notebook with its additional dependencies, run this from the repository root.
+
+```bat
+uv run --project backend --locked --with notebook --with matplotlib --with seaborn --with xgboost --with mlflow jupyter notebook
+```
+
+Open `notebooks/Return_prediction_modeling.ipynb`. It reads the raw dataset, writes the processed CSV, and saves its experimental model to `models/notebook_model_data.joblib`. The app uses the model exported by the training script.
+
+To execute the notebook's MLflow tracking cells, start a local tracking server first. From the repository root, run the following in a separate terminal.
+
+```bat
+uvx --from mlflow mlflow server --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1 --port 5000
+```
+
+The notebook defaults to `http://127.0.0.1:5000` and accepts an `MLFLOW_TRACKING_URI` environment variable for another tracking server. The local MLflow database and generated experiment files are ignored by Git.

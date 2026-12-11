@@ -12,8 +12,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_PATH = BASE_DIR / "Dataset" / "cleaned_returns.csv"
-OUTPUT_PATH = BASE_DIR / "artifacts" / "model_data.joblib"
+DATA_PATH = BASE_DIR / "data" / "processed" / "cleaned_returns.csv"
+OUTPUT_PATH = BASE_DIR / "models" / "model_data.joblib"
 
 
 def train_and_export():
@@ -107,6 +107,7 @@ def train_and_export():
         "threshold": 0.5,
     }
 
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model_data, OUTPUT_PATH)
     print(f"Successfully saved clean model artifact to {OUTPUT_PATH}")
 

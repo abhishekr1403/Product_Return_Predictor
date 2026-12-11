@@ -1,9 +1,18 @@
+# Python and Jupyter
+__pycache__/
+*.py[cod]
 .ipynb_checkpoints/
-.env/
 .venv/
 venv/
-__pycache__/
 
+# Environment settings
 .env
 .env.*
+!.env.example
 
+# Local training outputs
+mlflow.db
+mlflow.db-*
+mlruns/
+mlartifacts/
+/models/notebook_model_data.joblib
