@@ -3,6 +3,7 @@ import { CircleAlert, Moon, PackageCheck, Sun } from 'lucide-react';
 import { fetchModelInfo, predictReturn } from './api.js';
 import { hasModelInputs } from './prediction-fields.js';
 import PredictionForm from './components/PredictionForm.jsx';
+import ProjectFooter from './components/ProjectFooter.jsx';
 import ResultPanel from './components/ResultPanel.jsx';
 import { Button } from './components/ui/button.jsx';
 
@@ -92,6 +93,7 @@ export default function App() {
           <ResultPanel modelInfo={model.info} result={result} isPredicting={isPredicting} />
         </div>
       </main>
+      <ProjectFooter />
     </>
   );
 }
